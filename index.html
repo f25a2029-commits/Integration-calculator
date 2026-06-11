@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <!-- Math.js for safe mathematical string parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <!-- Chart.js for graphing -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            padding: 2rem;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        h1 {
+            margin-top: 0;
+            color: #2c3e50;
+            text-align: center;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .bounds-group {
+            display: flex;
+            gap: 1rem;
+        }
+        .bounds-group .input-group {
+            flex: 1;
+        }
+        label {
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="text"], input[type="number"] {
+            padding: 0.75rem;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        button {
+            padding: 0.75rem;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .result-box {
+            background-color: #e8f6f3;
+            border-left: 4px solid #1abc9c;
+            padding: 1rem;
+            border-radius: 4px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: none;
+        }
+        .error {
+            background-color: #fadbd8;
+            border-left: 4px solid #e74c3c;
+            color: #c0392b;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            width: 100%;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Integration Calculator</h1>
+    
+    <div class="input-group">
+        <label for="function">Function f(x) =</label>
+        <input type="text" id="function" value="x^2" placeholder="e.g., sin(x), x^2 + 2x, 1/x">
+    </div>
+    
+    <div class="bounds-group">
+        <div class="input-group">
+            <label for="lowerBound">Lower Bound (a)</label>
+            <input type="number" id="lowerBound" value="0" step="any">
+        </div>
+        <div class="input-group">
+            <label for="upperBound">Upper Bound (b)</label>
+            <input type="number" id="upperBound" value="5" step="any">
+        </div>
+    </div>
+    
+    <button onclick="calculateAndGraph()">Calculate & Graph</button>
+    
+    <div id="resultBox" class="result-box"></div>
+    
+    <div class="chart-container" id="chartContainer">
+        <canvas id="graph"></canvas>
+    </div>
+</div>
+
+<script>
+    let currentChart = null;
+
+    // Evaluates the math expression for a given x using Math.js
+    function evaluateMath(expr, xValue) {
+        try {
+            return math.evaluate(expr, { x: xValue });
+        } catch (e) {
+            throw new Error("Invalid function syntax. Use standard math notation (e.g., 'x^2', 'sin(x)').");
+        }
+    }
+
+    // Numerical Integration using Simpson's 1/3 Rule
+    function integrate(expr, a, b, n = 1000) {
+        if (a === b) return 0;
+        if (n % 2 !== 0) n++; // n must be even
+        
+        let h = (b - a) / n;
+        let sum = evaluateMath(expr, a) + evaluateMath(expr, b);
+        
+        for (let i = 1; i < n; i += 2) {
+            sum += 4 * evaluateMath(expr, a + i * h);
+        }
+        for (let i = 2; i < n - 1; i += 2) {
+            sum += 2 * evaluateMath(expr, a + i * h);
+        }
+        
+        return (h / 3) * sum;
+    }
+
+    function calculateAndGraph() {
+        const funcStr = document.getElementById('function').value;
+        const a = parseFloat(document.getElementById('lowerBound').value);
+        const b = parseFloat(document.getElementById('upperBound').value);
+        const resultBox = document.getElementById('resultBox');
+        const chartContainer = document.getElementById('chartContainer');
+
+        try {
+            // Validation
+            if (isNaN(a) || isNaN(b)) throw new Error("Bounds must be valid numbers.");
+            
+            // Test function evaluation to catch syntax errors early
+            evaluateMath(funcStr, 1);
+
+            // Calculate Integral
+            const result = integrate(funcStr, Math.min(a, b), Math.max(a, b));
+            const finalResult = a > b ? -result : result; // Handle inverted bounds
+            
+            // Display Result
+            resultBox.className = 'result-box';
+            resultBox.style.display = 'block';
+            resultBox.innerHTML = `Area = ∫ <sub>${a}</sub> <sup>${b}</sup> (${funcStr}) dx ≈ ${finalResult.toFixed(5)}`;
+
+            // Draw Graph
+            drawGraph(funcStr, Math.min(a, b), Math.max(a, b));
+
+        } catch (error) {
+            resultBox.className = 'result-box error';
+            resultBox.style.display = 'block';
+            resultBox.innerHTML = `<strong>Error:</strong> ${error.message}`;
+            chartContainer.style.display = 'none';
+        }
+    }
+
+    function drawGraph(funcStr, a, b) {
+        const chartContainer = document.getElementById('chartContainer');
+        chartContainer.style.display = 'block';
+
+        const ctx = document.getElementById('graph').getContext('2d');
+        if (currentChart) currentChart.destroy();
+
+        // Determine plotting bounds (add 20% margin left and right to see context)
+        let margin = Math.abs(b - a) * 0.2;
+        if (margin === 0) margin = 5; 
+        const plotStart = a - margin;
+        const plotEnd = b + margin;
+
+        const labels = [];
+        const curveData = [];
+        const shadedData = [];
+
+        // Generate data points
+        const steps = 200;
+        const stepSize = (plotEnd - plotStart) / steps;
+
+        for (let x = plotStart; x <= plotEnd; x += stepSize) {
+            const y = evaluateMath(funcStr, x);
+            labels.push(x.toFixed(2));
+            curveData.push(y);
+            
+            // Add point to shaded dataset only if it's within the integration bounds
+            if (x >= a && x <= b) {
+                shadedData.push(y);
+            } else {
+                shadedData.push(null);
+            }
+        }
+
+        currentChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Shaded Area (Integral)',
+                        data: shadedData,
+                        borderColor: 'transparent',
+                        backgroundColor: 'rgba(52, 152, 219, 0.4)',
+                        fill: 'origin',
+                        pointRadius: 0,
+                        tension: 0.1
+                    },
+                    {
+                        label: `f(x) = ${funcStr}`,
+                        data: curveData,
+                        borderColor: '#2c3e50',
+                        borderWidth: 2,
+                        fill: false,
+                        pointRadius: 0,
+                        tension: 0.1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    intersect: false,
+                    mode: 'index',
+                },
+                scales: {
+                    x: {
+                        grid: { color: (ctx) => ctx.tick.value === 0 ? '#000' : '#e0e0e0' }
+                    },
+                    y: {
+                        grid: { color: (ctx) => ctx.tick.value === 0 ? '#000' : '#e0e0e0' }
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            title: (items) => `x: ${items[0].label}`,
+                            label: (item) => `y: ${item.raw !== null ? item.raw.toFixed(4) : ''}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Run automatically on load with default values
+    window.onload = calculateAndGraph;
+</script>
+
+</body>
+</html>
